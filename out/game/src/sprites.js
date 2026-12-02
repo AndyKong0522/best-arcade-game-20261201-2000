@@ -1,152 +1,202 @@
 import { ENEMIES, PICKUPS, TAU } from './config.js';
 import { cross, glow } from './garden.js';
 
-function polygon(ctx, points, fill, stroke, width = 1.5) {
-  ctx.beginPath();
-  ctx.moveTo(...points[0]);
-  for (const point of points.slice(1)) ctx.lineTo(...point);
-  ctx.closePath();
-  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
-}
+const polygon = (brush, points, fill, outline, weight = 1) => {
+  const [start, ...edges] = points;
+  brush.beginPath();
+  brush.moveTo(...start);
+  for (const edge of edges) brush.lineTo(...edge);
+  brush.closePath();
+  if (fill) {
+    brush.fillStyle = fill;
+    brush.fill();
+  }
+  if (outline) {
+    brush.strokeStyle = outline;
+    brush.lineWidth = weight;
+    brush.stroke();
+  }
+};
 
-function disk(ctx, x, y, r, fill, stroke) {
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, TAU);
-  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
-}
+const disc = (brush, x, y, r, fill, outline, weight = 1) => {
+  brush.beginPath();
+  brush.arc(x, y, r, 0, TAU);
+  if (fill) {
+    brush.fillStyle = fill;
+    brush.fill();
+  }
+  if (outline) {
+    brush.strokeStyle = outline;
+    brush.lineWidth = weight;
+    brush.stroke();
+  }
+};
 
-export function drawShip(ctx, x, y, angle, time, scale = 1, moving = false) {
-  glow(ctx, x, y, 44 * scale, '#4cffd04d');
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.scale(scale, scale);
+const drawShip = (brush, x, y, angle, time, scale = 1, moving = false) => {
+  glow(brush, x, y, 44 * scale, '#4cffd04d');
+  brush.save();
+  brush.translate(x, y);
+  brush.rotate(angle);
+  brush.scale(scale, scale);
   const thrust = (moving ? 12 : 4) + Math.sin(time * 45) * 3;
-  const flame = ctx.createLinearGradient(-27 - thrust, 0, -8, 0);
+  const flame = brush.createLinearGradient(-31 - thrust, 0, -6, 0);
   flame.addColorStop(0, '#63ffdb00');
   flame.addColorStop(1, '#9fffe7');
-  polygon(ctx, [[-11, -5], [-31 - thrust, 0], [-11, 5], [-6, 0]], flame);
-  polygon(ctx, [[22, 0], [-13, -14], [-9, -5], [-16, 0], [-9, 5], [-13, 14]], '#14484b', '#8affdb', 2);
-  polygon(ctx, [[19, 0], [-5, -6], [-1, 0], [-5, 6]], '#e2fff4', '#86ffe3', 1);
-  polygon(ctx, [[-8, -7], [-14, -14], [-21, -15], [-15, -5]], '#48c8cb', '#8affdb', 1);
-  polygon(ctx, [[-8, 7], [-14, 14], [-21, 15], [-15, 5]], '#48c8cb', '#8affdb', 1);
-  ctx.restore();
-}
+  polygon(brush, [[-11, -5], [-31 - thrust, 0], [-11, 5], [-6, 0]], flame);
+  polygon(brush, [[22, 0], [-13, -14], [-9, -5], [-16, 0], [-9, 5], [-13, 14]], '#14484b', '#8affdb', 2);
+  polygon(brush, [[19, 0], [-5, -6], [-1, 0], [-5, 6]], '#e2fff4', '#86ffe3');
+  for (const flip of [-1, 1]) {
+    polygon(brush, [[-8, 7 * flip], [-14, 14 * flip], [-21, 15 * flip], [-15, 5 * flip]], '#48c8cb', '#8affdb');
+  }
+  brush.restore();
+};
 
-function drawEnemy(ctx, enemy, time) {
-  const { x, y, radius, kind, age } = enemy;
+const drawDarter = (brush, body, color, lunging) => {
+  if (lunging) polygon(brush, [[-13, -4], [-31, 0], [-13, 4]], '#ffc56e98');
+  polygon(brush, [[18, 0], [-12, -14], [-8, -5], [-17, -8], [-11, 0], [-17, 8], [-8, 5], [-12, 14]], body, color, 1.7);
+  polygon(brush, [[10, 0], [-5, -5], [-2, 0], [-5, 5]], '#fff0ad');
+};
+
+const drawSpinner = (brush, body, color) => {
+  for (let blade = 0; blade < 4; blade += 1) {
+    polygon(brush, [[4, -5], [18, -10], [14, 5], [6, 10]], body, color, 1.5);
+    brush.rotate(TAU / 4);
+  }
+  disc(brush, 0, 0, 8, '#20103b', color, 1.4);
+  disc(brush, 0, 0, 3, '#f4dfff');
+};
+
+const drawEnemyBloom = (brush, body, color, boss) => {
+  const count = boss ? 9 : 5;
+  for (let petal = 0; petal < count; petal += 1) {
+    polygon(brush, [[3, 0], [7, -4], [14, -5], [17, 0], [14, 5], [7, 4]], body, color, boss ? 0.7 : 1.1);
+    polygon(brush, [[7, 0], [13, -2], [15, 0], [13, 2]], `${color}87`);
+    brush.rotate(TAU / count);
+  }
+  disc(brush, 0, 0, 7, '#2c122c', color);
+  polygon(brush, [[-5, 0], [0, -3], [5, 0], [0, 3]], '#ffd4bc');
+  disc(brush, 0, 0, 1.4, '#8d2851');
+};
+
+const drawDrifter = (brush, body, color) => {
+  const silhouette = [
+    [15, 0], [8, -10], [-5, -13], [-12, -9], [-9, -4], [-16, -1],
+    [-16, 1], [-9, 4], [-12, 9], [-5, 13], [8, 10],
+  ];
+  polygon(brush, silhouette, body, color, 1.8);
+  for (const side of [-1, 1]) {
+    polygon(brush, [[2, side * 4], [8, side * 5], [5, side * 2]], '#ffd0e5');
+  }
+};
+
+const drawEnemy = (brush, enemy, time) => {
+  const { x, y, radius, age, kind, heading, phase, hitFlash, lunge } = enemy;
   const { color } = ENEMIES[kind];
-  if (age < .40) {
-    const r = radius * (1.8 - age * 2);
-    disk(ctx, x, y, r + 9, null, color + '85');
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.4;
-    cross(ctx, x, y, r * .58);
+  if (age < 0.4) {
+    disc(brush, x, y, radius * (1.8 - age * 2) + 9, null, `${color}85`);
+    brush.strokeStyle = color;
+    brush.lineWidth = 1.4;
+    cross(brush, x, y, radius * 0.58);
     return;
   }
-  glow(ctx, x, y, radius * 2.22, color + (enemy.hit ? '91' : '52'));
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(kind === 'spinner' ? time * 2.7 + enemy.phase : enemy.angle || 0);
-  ctx.scale(radius / 16, radius / 16);
-  const body = enemy.hit ? '#ffecf7' : '#311137';
-  if (kind === 'darter') {
-    polygon(ctx, [[18, 0], [-12, -14], [-8, -5], [-17, -8], [-11, 0], [-17, 8], [-8, 5], [-12, 14]], body, color, 2);
-    polygon(ctx, [[10, 0], [-5, -5], [-2, 0], [-5, 5]], '#fff0ad');
-    if (enemy.lunge > 0) polygon(ctx, [[-13, -4], [-31, 0], [-13, 4]], '#ffc56e98');
-  } else if (kind === 'spinner') {
-    for (let i = 0; i < 4; i++) {
-      ctx.rotate(TAU / 4);
-      polygon(ctx, [[4, -5], [18, -10], [14, 5], [6, 10]], body, color);
-    }
-    disk(ctx, 0, 0, 8, '#20103b', color);
-    disk(ctx, 0, 0, 3, '#f4dfff');
-  } else if (kind === 'splitter' || kind === 'boss') {
-    const petals = kind === 'boss' ? 9 : 5;
-    for (let i = 0; i < petals; i++) {
-      ctx.rotate(TAU / petals);
-      polygon(ctx, [[3, 0], [7, -4], [14, -5], [17, 0], [14, 5], [7, 4]], body, color, kind === 'boss' ? .7 : 1.1);
-      polygon(ctx, [[7, 0], [13, -2], [15, 0], [13, 2]], color + '87');
-    }
-    disk(ctx, 0, 0, 7, '#2c122c', color);
-    polygon(ctx, [[-5, 0], [0, -3], [5, 0], [0, 3]], '#ffd4bc');
-    disk(ctx, 0, 0, 1.4, '#8d2851');
-  } else {
-    polygon(ctx, [[15, 0], [8, -10], [-5, -13], [-12, -9], [-9, -4], [-16, -1], [-16, 1], [-9, 4], [-12, 9], [-5, 13], [8, 10]], body, color, 1.8);
-    polygon(ctx, [[9, -4], [4, -6], [0, -2], [5, -1]], '#ffd0e5');
-    polygon(ctx, [[9, 4], [4, 6], [0, 2], [5, 1]], '#ffd0e5');
+  glow(brush, x, y, radius * 2.22, `${color}${hitFlash > 0 ? '91' : '52'}`);
+  brush.save();
+  brush.translate(x, y);
+  brush.rotate(kind === 'spinner' ? time * 2.7 + phase : heading);
+  brush.scale(radius / 16, radius / 16);
+  const body = hitFlash > 0 ? '#ffecf7' : '#311137';
+  switch (kind) {
+    case 'darter': drawDarter(brush, body, color, lunge > 0); break;
+    case 'spinner': drawSpinner(brush, body, color); break;
+    case 'splitter':
+    case 'boss': drawEnemyBloom(brush, body, color, kind === 'boss'); break;
+    default: drawDrifter(brush, body, color);
   }
-  ctx.restore();
-}
+  brush.restore();
+};
 
-function streak(ctx, x, y, vx, vy, color, width) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.beginPath();
-  ctx.moveTo(x - vx, y - vy);
-  ctx.lineTo(x, y);
-  ctx.stroke();
-}
+const streak = (brush, { x, y, vx, vy }, drag, weight, color) => {
+  brush.lineWidth = weight;
+  brush.strokeStyle = color;
+  brush.beginPath();
+  brush.moveTo(x - vx * drag, y - vy * drag);
+  brush.lineTo(x, y);
+  brush.stroke();
+};
 
-export function drawActors(ctx, state, showPlayer, showAim, text) {
-  const { player: p, time } = state;
+const drawDrop = (brush, { x, y, kind, life }, time) => {
+  const pickup = PICKUPS[kind];
+  const shard = kind === 'shard';
+  const bob = y + Math.sin(time * 5 + x * 0.02) * 3;
+  brush.globalAlpha = life < 1.5 ? 0.48 + Math.sin(time * 25) * 0.28 : 1;
+  glow(brush, x, bob, shard ? 21 : 31, `${pickup.color}65`);
+  if (shard) {
+    polygon(brush, [[x, bob - 8], [x + 5, bob], [x, bob + 8], [x - 5, bob]], '#fff1b9');
+  } else {
+    disc(brush, x, bob, 12, '#130e27', pickup.color, 1.4);
+    brush.fillStyle = pickup.color;
+    brush.font = 'bold 15px system-ui';
+    brush.textAlign = 'center';
+    brush.textBaseline = 'middle';
+    brush.fillText(pickup.mark, x, bob);
+  }
+  brush.globalAlpha = 1;
+};
+
+const drawPilot = (brush, player, time) => {
+  if (player.aim) {
+    const { x, y } = player.aim;
+    disc(brush, x, y, 7, null, '#abffe9b5', 1.3);
+    cross(brush, x, y, 11);
+  }
+  if (Math.floor(player.invincible * 18) % 2) brush.globalAlpha = 0.38;
+  drawShip(brush, player.x, player.y, player.heading, time, 1, player.moving);
+  brush.globalAlpha = 1;
+  if (player.shield) {
+    const size = 25 + Math.sin(time * 4) * 1.7;
+    disc(brush, player.x, player.y, size, '#8acdff21', '#9ce4ff', 1.4);
+  }
+};
+
+const drawActors = (brush, state) => {
+  const { time } = state;
+  brush.save();
+  brush.lineCap = 'round';
   for (const ring of state.rings) {
-    const fade = ring.ttl / ring.max;
-    ctx.globalAlpha = fade * .8;
-    disk(ctx, ring.x, ring.y, Math.max(1, ring.size * (1 - fade ** 2)), null, ring.color);
+    const fade = ring.life / ring.duration;
+    brush.globalAlpha = fade * 0.8;
+    const expansion = Math.max(0, 1 - fade * fade);
+    disc(brush, ring.x, ring.y, ring.size * expansion, null, ring.color, 2);
   }
   for (const spark of state.sparks) {
-    ctx.globalAlpha = spark.ttl / spark.max;
-    streak(ctx, spark.x, spark.y, spark.vx * .042, spark.vy * .042, spark.color, spark.size);
+    brush.globalAlpha = spark.life / spark.duration;
+    streak(brush, spark, 0.042, spark.size, spark.color);
   }
-  ctx.globalAlpha = 1;
-  ctx.lineCap = 'round';
+  brush.globalAlpha = 1;
   for (const shot of state.shots) {
     const color = shot.spread ? '#ffa9f6' : '#68ffd8';
-    streak(ctx, shot.x, shot.y, shot.vx * .029, shot.vy * .029, color + '62', 8);
-    streak(ctx, shot.x, shot.y, shot.vx * .021, shot.vy * .021, color, 3.5);
-    streak(ctx, shot.x, shot.y, shot.vx * .010, shot.vy * .010, '#eafff7', 2);
+    streak(brush, shot, 0.029, 8, `${color}62`);
+    streak(brush, shot, 0.021, 3.5, color);
+    streak(brush, shot, 0.010, 2, '#eafff7');
   }
   for (const orb of state.orbs) {
-    glow(ctx, orb.x, orb.y, orb.radius * 3.4, '#ff4bad87');
-    streak(ctx, orb.x, orb.y, orb.vx * .10, orb.vy * .10, '#fc66988e', 3);
-    disk(ctx, orb.x, orb.y, orb.radius, '#ff73a2', '#ffe5bb');
-    disk(ctx, orb.x, orb.y, orb.radius * .35, '#fff2dc');
+    glow(brush, orb.x, orb.y, orb.radius * 3.4, '#ff4bad87');
+    streak(brush, orb, 0.10, 3, '#fc6698');
+    disc(brush, orb.x, orb.y, orb.radius, '#ff73a2', '#ffe5bb');
+    disc(brush, orb.x, orb.y, orb.radius * 0.35, '#fff2dc');
   }
-  for (const item of state.drops) {
-    const { color, mark } = PICKUPS[item.kind];
-    const shard = item.kind === 'shard';
-    ctx.globalAlpha = item.ttl < 1.5 ? .48 + Math.sin(time * 25) * .28 : 1;
-    const y = item.y + Math.sin(time * 5 + item.x * .02) * 3;
-    glow(ctx, item.x, y, shard ? 21 : 31, color + '65');
-    if (shard) polygon(ctx, [[item.x, y - 8], [item.x + 5, y], [item.x, y + 8], [item.x - 5, y]], '#fff1b9', color);
-    else {
-      disk(ctx, item.x, y, 12, '#130e27', color);
-      text(mark, item.x, y + 5, 15, color, 'center', 800);
-    }
+  for (const drop of state.drops) drawDrop(brush, drop, time);
+  for (const enemy of state.enemies) drawEnemy(brush, enemy, time);
+  if (!state.end) drawPilot(brush, state.player, time);
+  brush.font = 'bold 16px system-ui';
+  brush.textAlign = 'center';
+  brush.textBaseline = 'alphabetic';
+  for (const caption of state.popups) {
+    brush.globalAlpha = Math.min(1, caption.life * 2.5);
+    brush.fillStyle = caption.color;
+    brush.fillText(caption.label, caption.x, caption.y);
   }
-  ctx.globalAlpha = 1;
-  for (const enemy of state.enemies) drawEnemy(ctx, enemy, time);
-  if (showPlayer) {
-    if (showAim && state.aim) {
-      const { x, y } = state.aim;
-      ctx.strokeStyle = '#abffe9b5';
-      ctx.lineWidth = 1.3;
-      disk(ctx, x, y, 7, null, '#abffe9b5');
-      cross(ctx, x, y, 11);
-    }
-    ctx.globalAlpha = p.invincible > 0 && Math.floor(p.invincible * 18) % 2 ? .38 : 1;
-    drawShip(ctx, p.x, p.y, p.angle, time, 1, p.moving);
-    if (p.shield) {
-      disk(ctx, p.x, p.y, 25 + Math.sin(time * 4) * 1.7, '#8acdff21', '#9ce4ff');
-    }
-    ctx.globalAlpha = 1;
-  }
-  for (const label of state.popups) {
-    ctx.globalAlpha = Math.min(1, label.ttl * 2.5);
-    text(label.label, label.x, label.y, 16, label.color, 'center', 800);
-  }
-  ctx.globalAlpha = 1;
-}
+  brush.restore();
+};
+
+export { drawShip, drawActors };
